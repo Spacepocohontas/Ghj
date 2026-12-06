@@ -382,4 +382,19 @@ async function testFreePocketCloneLabAndMobileVoiceOptions(){
 check('Pocket TTS clone lab and improved iPhone voice options are disclosed and available',testFreePocketCloneLabAndMobileVoiceOptions);
 
 
+function testAutonomyWorldEventsAndChatAttachments(){
+ const chat=read('forge-pass2.js'),autonomy=read('autonomy-memory.js'),world=read('character-world.js'),studio=read('capability-studio.js');
+ assert.ok(chat.includes('window.nfAutonomyReply=async'),'autonomy must call the real character model adapter');
+ assert.ok(autonomy.includes('ACTIVE WORLD EVENTS — SHARED CANON'),'active world events must enter character prompts');
+ assert.ok(world.includes("EKEY='nf_world_events'"),'world events must persist locally');
+ assert.ok(world.includes('data-event-toggle'),'world events must be activatable');
+ assert.ok(world.includes('nfEventAI'),'AI event drafting should be available');
+ assert.ok(chat.includes('id="forgeAttach"'),'chat must expose a file attachment control');
+ assert.ok(chat.includes("type:'image_url'"),'image attachments should use vision-compatible message parts');
+ assert.ok(chat.includes('window.DocumentImport.read(file)'),'chat documents should use the local document extractor');
+ assert.ok(studio.includes("const saved=await getV('abilities')"),'ability controls must load saved state');
+ assert.ok(studio.includes('a.initiate=!!(out.freeWill||out.mayInitiate)'),'ability settings must drive the autonomy scheduler');
+}
+check('Autonomy adapter, persistent World Events, executable ability defaults and chat attachments',testAutonomyWorldEventsAndChatAttachments);
+
 Promise.all(results).then(()=>{ if(!process.exitCode) console.log('Character Forge regression checks passed.'); });
