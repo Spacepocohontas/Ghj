@@ -2,7 +2,7 @@
 (()=>{
 'use strict';
 if(window.__nfCharacterWorld)return;window.__nfCharacterWorld=1;
-const JKEY='nf_character_journals',PKEY='nf_character_posts';
+const JKEY='nf_character_journals',PKEY='nf_character_posts',EKEY='nf_world_events';
 const clean=v=>String(v??'');
 const esc=s=>clean(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>crypto.randomUUID();
@@ -19,7 +19,7 @@ function choose(cs,id='nfWorldCharacter'){
  return '<label>Character<select id="'+id+'" class="input">'+cs.map(c=>'<option value="'+esc(c.id)+'" '+(c.id===characterId?'selected':'')+'>'+esc(c.name||'Unnamed')+'</option>').join('')+'</select></label>';
 }
 function tabs(){
- return '<div class="nf-world-tabs row wrap">'+[['journal','📓 Journal'],['social','✦ Social feed'],['voice','🎙 Voice Lab']].map(([k,t])=>'<button class="btn '+(k===view?'primary':'')+'" data-nf-world-view="'+k+'">'+t+'</button>').join('')+'</div>';
+ return '<div class="nf-world-tabs row wrap">'+[['journal','📓 Journal'],['social','✦ Social feed'],['events','🌍 World Events'],['voice','🎙 Voice Lab']].map(([k,t])=>'<button class="btn '+(k===view?'primary':'')+'" data-nf-world-view="'+k+'">'+t+'</button>').join('')+'</div>';
 }
 function head(title,subtitle){
  return '<main class="shell nf-world"><header class="topbar"><div><div class="brand">NIGHTSHADE WORLD · PRIVATE FICTION</div><h1>'+esc(title)+'</h1></div></header><p class="muted">'+esc(subtitle)+'</p>'+tabs()+'<div class="nf-world-content">';
@@ -117,10 +117,11 @@ async function voiceUI(cs){
  +'<div class="row wrap"><button class="btn" id="nfVoicePreview">▶ Preview now</button><button class="btn" id="nfVoiceStop">■ Stop</button><button class="btn primary" id="nfVoiceSave">Save for '+esc(c?.name||'character')+'</button></div>'
  +'<div class="tiny muted">For improved voices, install or enable enhanced system voices on your device if available. Safari exposes only what iOS provides. Kokoro may work on supported computers; it may struggle on phones.</div></section>'+tail();
 }
+async function eventsUI(cs){const events=(await records(EKEY)).slice().sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''));return head('World Events','Create persistent events that shape the shared fictional world and are injected into character conversations.')+'<section class="card stack">'+choose(cs)+'<input id="nfEventTitle" class="input" maxlength="120" placeholder="Event title"><textarea id="nfEventText" class="input" rows="4" maxlength="4000" placeholder="What happened? Who is affected? What changes now?"></textarea><label class="switchrow"><input id="nfEventActive" type="checkbox" checked> Active world event</label><div class="row wrap"><button class="btn primary" id="nfEventSave">Save event</button><button class="btn" id="nfEventAI">Generate event idea</button></div><p class="tiny muted">Active events are shared as story context with all characters. You decide what becomes canon.</p></section><section class="stack">'+(events.map(e=>'<article class="card stack"><div class="row"><strong class="grow">'+esc(e.title)+'</strong><label class="tiny"><input type="checkbox" data-event-toggle="'+esc(e.id)+'" '+(e.active?'checked':'')+'> Active</label></div><p class="nf-world-prose">'+esc(e.text)+'</p><div class="row"><span class="tiny muted">'+esc(e.createdAt||'')+'</span><button class="btn danger" data-event-delete="'+esc(e.id)+'">Delete</button></div></article>').join('')||'<div class="card muted">No world events yet.</div>')+'</section>'+tail()}
 async function page(){
  const cs=await characters();selected(cs);
  if(!cs.length)return head('World','Create a character first to unlock journals, a fictional social feed, and voice controls.')+'<section class="card">No characters saved yet.</section>'+tail();
- if(view==='journal')return journalUI(cs);if(view==='social')return socialUI(cs);return voiceUI(cs);
+ if(view==='journal')return journalUI(cs);if(view==='social')return socialUI(cs);if(view==='events')return eventsUI(cs);return voiceUI(cs);
 }
 function status(message){const el=document.querySelector('#nfWorldStatus');if(el)el.textContent=message}
 function lockButtons(buttons,yes){buttons.forEach(b=>{if(b)b.disabled=yes})}
@@ -141,6 +142,9 @@ function attach(){
  const world=document.querySelector('.nf-world');if(!world)return;
  world.querySelectorAll('[data-nf-world-view]').forEach(b=>b.onclick=()=>{view=b.dataset.nfWorldView;render()});
  const pick=world.querySelector('#nfWorldCharacter');if(pick)pick.onchange=()=>{characterId=pick.value;render()};
+ const evSave=world.querySelector('#nfEventSave');if(evSave)evSave.onclick=async()=>{const title=world.querySelector('#nfEventTitle').value.trim(),text=world.querySelector('#nfEventText').value.trim();if(!title||!text){status('Add an event title and description first.');return}const a=await records(EKEY);a.push({id:uid(),title,text,active:world.querySelector('#nfEventActive').checked,characterId,createdAt:new Date().toISOString()});await put(EKEY,a);await render();status('World event saved and added to shared story context.')};
+ const evAI=world.querySelector('#nfEventAI');if(evAI)evAI.onclick=async()=>{if(busy)return;busy=true;evAI.disabled=true;try{const cs=await characters(),c=cs.find(x=>x.id===characterId),t=await modelText('Create concise fictional world events with consequences, no out-of-character commentary.','Invent one compelling event for this setting. Give it a short title on the first line and a 2-4 sentence description after it. Character/world context: '+[c?.name,c?.personality,c?.backstory,c?.scenario].join(' | '));const parts=t.split(/\n+/),title=parts.shift().replace(/^#+\s*/,'').slice(0,120);world.querySelector('#nfEventTitle').value=title;world.querySelector('#nfEventText').value=parts.join('\n').trim()||t;status('Generated a draft. Review it and press Save event to make it canon.')}catch(e){status('Could not generate event: '+e.message)}finally{busy=false;if(evAI.isConnected)evAI.disabled=false}};
+ world.querySelectorAll('[data-event-toggle]').forEach(b=>b.onchange=async()=>{const a=await records(EKEY),e=a.find(x=>x.id===b.dataset.eventToggle);if(e){e.active=b.checked;await put(EKEY,a);status('Event status updated.')}});world.querySelectorAll('[data-event-delete]').forEach(b=>b.onclick=async()=>{await put(EKEY,(await records(EKEY)).filter(x=>x.id!==b.dataset.eventDelete));await render()});
  const day=world.querySelector('#nfJournalDate');if(day)day.onchange=()=>{if(isDate(day.value)){date=day.value;render()}else{date=today();status('Choose a real date no later than today.')}};
  const write=world.querySelector('#nfJournalSave');if(write)write.onclick=async()=>{try{await saveJournal(characterId,date,world.querySelector('#nfJournalDraft').value);await render()}catch(e){status(e.message)}};
  const aiJournal=world.querySelector('#nfJournalGenerate');if(aiJournal)aiJournal.onclick=async()=>{
@@ -203,5 +207,5 @@ function bindNav(){
  });
 }
 if(window.speechSynthesis?.addEventListener)window.speechSynthesis.addEventListener('voiceschanged',()=>{if(state.tab==='world'&&view==='voice'&&!document.activeElement?.matches('textarea,input'))render()});
-window.nfCharacterWorld={today,isDate,journalPrompt,postPrompt,saveJournal,savePost,commentPost,open(tab='journal'){view=['journal','social','voice'].includes(tab)?tab:'journal';state.tab='world';return render()}};
+window.nfCharacterWorld={today,isDate,journalPrompt,postPrompt,saveJournal,savePost,commentPost,open(tab='journal'){view=['journal','social','events','voice'].includes(tab)?tab:'journal';state.tab='world';return render()}};
 })();
